@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Soundpanel EBS</title>
+<meta name="theme-color" content="#1b1033">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Soundpanel">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+  :root {
+    --bg: #1b1033;
+    --text: #ffffff;
+    --muted: rgba(255,255,255,.7);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Segoe UI", Roboto, sans-serif;
+    min-height: 100dvh;
+    padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 16px);
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 4px 2px 14px;
+  }
+  h1 { font-size: 1.5rem; margin: 0; letter-spacing: -.01em; }
+  h1 span { opacity: .6; font-weight: 600; }
+  .tools { display: flex; gap: 8px; }
+  .tool {
+    font: inherit; font-size: .95rem; font-weight: 600;
+    color: var(--text); background: rgba(255,255,255,.12);
+    border: 0; border-radius: 999px; padding: 10px 14px; min-height: 44px;
+  }
+  .tool[aria-pressed="true"] { background: #fff; color: var(--bg); }
+  .grid {
+    display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+  .pad {
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    min-height: 130px; padding: 14px 10px;
+    border: 0; border-radius: 22px;
+    color: #fff; font: inherit; text-align: center;
+    background: var(--c);
+    box-shadow: 0 6px 0 rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.25);
+    transition: transform .06s ease, box-shadow .06s ease;
+    touch-action: manipulation;
+  }
+  .pad:active, .pad.down { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,.28); }
+  .pad .emoji { font-size: 2.6rem; line-height: 1; }
+  .pad .label { font-size: 1.05rem; font-weight: 700; line-height: 1.2; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .pad .bar {
+    position: absolute; left: 0; bottom: 0; height: 6px; width: 0;
+    background: rgba(255,255,255,.85);
+  }
+  .pad.playing { outline: 3px solid #fff; outline-offset: -3px; }
+  .editing .pad { animation: wiggle .3s ease-in-out infinite alternate; }
+  .editing .pad:nth-child(2n) { animation-delay: .15s; }
+  @keyframes wiggle { from { transform: rotate(-1deg); } to { transform: rotate(1deg); } }
+  .hint { color: var(--muted); font-size: .9rem; text-align: center; margin: 18px 8px 0; }
+  .hint[hidden] { display: none; }
+  dialog {
+    border: 0; border-radius: 20px; padding: 20px; width: min(92vw, 380px);
+    background: #2a1b4d; color: var(--text);
+  }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h2 { margin: 0 0 12px; font-size: 1.2rem; }
+  dialog label { display: block; font-size: .85rem; color: var(--muted); margin: 10px 0 4px; }
+  dialog input {
+    width: 100%; font: inherit; font-size: 1.05rem; padding: 12px;
+    border-radius: 12px; border: 1px solid rgba(255,255,255,.2);
+    background: rgba(0,0,0,.25); color: var(--text);
+  }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  dialog .tool.primary { background: #ff4081; }
+  dialog .transcript { font-size: .85rem; color: var(--muted); margin-top: 10px; font-style: italic; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Soundpanel <span>EBS</span></h1>
+  <div class="tools">
+    <button class="tool" id="stop" type="button">Stop</button>
+    <button class="tool" id="edit" type="button" aria-pressed="false">Wijzig</button>
+  </div>
+</header>
+
+<main class="grid" id="grid"></main>
+<p class="hint" id="hint" hidden>Tik op een knop om de naam of emoji te wijzigen. Tik op Klaar als je klaar bent.</p>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h2>Knop wijzigen</h2>
+    <label for="f-emoji">Emoji</label>
+    <input id="f-emoji" maxlength="8" autocomplete="off">
+    <label for="f-label">Naam</label>
+    <input id="f-label" maxlength="40" autocomplete="off">
+    <p class="transcript" id="f-transcript"></p>
+    <div class="row">
+      <button class="tool" value="reset" type="submit">Standaard</button>
+      <button class="tool" value="cancel" type="submit">Annuleer</button>
+      <button class="tool primary" value="save" type="submit">Bewaar</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+// Pas hier de knoppen aan: bestand, emoji, naam en kleur.
+// "zegt" is wat er (ongeveer) in het fragment gezegd wordt.
+const SOUNDS = [
+  { file: "geluid-01.m4a", emoji: "🎵", label: "Outro-tune",        color: "#7c4dff", zegt: "(muziekje)" },
+  { file: "geluid-02.m4a", emoji: "💆", label: "Massage?",          color: "#00b8d4", zegt: "I have a little tension in the neck. Could you give me a massage?" },
+  { file: "geluid-03.m4a", emoji: "🎾", label: "Alcaraz!",          color: "#00c853", zegt: "Alcaraz … (onduidelijk)" },
+  { file: "geluid-04.m4a", emoji: "🫒", label: "Pluk his olives",   color: "#689f38", zegt: "Pluk his olives" },
+  { file: "geluid-05.m4a", emoji: "🙏", label: "Also a believer",   color: "#ff6d00", zegt: "It's no problem. He is also a believer." },
+  { file: "geluid-06.m4a", emoji: "👌", label: "Very very nice",    color: "#ff4081", zegt: "Very, very nice" },
+  { file: "geluid-07.m4a", emoji: "🍊", label: "Jugo de naranja",   color: "#ff9100", zegt: "Una jugo de naranja, por favor." },
+  { file: "geluid-08.m4a", emoji: "🥰", label: "Zo blij met je",    color: "#e91e63", zegt: "Ik ben wel zo blij met je" },
+  { file: "geluid-09.m4a", emoji: "🤝", label: "Vriend?",           color: "#2979ff", zegt: "Vriend?" },
+  { file: "geluid-10.m4a", emoji: "🙅", label: "No no no no",       color: "#d50000", zegt: "No, no, no, no, no …" },
+  { file: "geluid-11.m4a", emoji: "👋", label: "Ah, dag!",          color: "#aa00ff", zegt: "Ah, dag … (onduidelijk)" },
+];
+
+const STORE_KEY = "soundpanel-ebs-labels-v1";
+const custom = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+const grid = document.getElementById("grid");
+const editBtn = document.getElementById("edit");
+const hint = document.getElementById("hint");
+const dlg = document.getElementById("dlg");
+
+// iOS: speel ook af als de stille modus (schakelaar) aan staat.
+try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+
+const AC = window.AudioContext || window.webkitAudioContext;
+let ctx = null;
+const buffers = {};
+const playing = new Map(); // index -> { src, start, dur }
+let editing = false;
+
+function ensureCtx() {
+  if (!ctx) ctx = new AC();
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+
+async function load(i) {
+  if (buffers[i]) return buffers[i];
+  const res = await fetch("audio/" + SOUNDS[i].file);
+  const data = await res.arrayBuffer();
+  buffers[i] = await new Promise((ok, fail) => ensureCtx().decodeAudioData(data, ok, fail));
+  return buffers[i];
+}
+
+function stop(i) {
+  const p = playing.get(i);
+  if (!p) return;
+  try { p.src.stop(); } catch (e) {}
+  playing.delete(i);
+  const el = grid.children[i];
+  el.classList.remove("playing");
+  el.querySelector(".bar").style.width = "0";
+}
+
+function stopAll() { [...playing.keys()].forEach(stop); }
+
+async function play(i) {
+  ensureCtx();
+  // Nog een keer tikken op een spelende knop = opnieuw beginnen.
+  stop(i);
+  let buf;
+  try { buf = await load(i); } catch (e) { alert("Kon dit geluid niet laden."); return; }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(ctx.destination);
+  const entry = { src, start: ctx.currentTime, dur: buf.duration };
+  playing.set(i, entry);
+  src.onended = () => { if (playing.get(i) === entry) stop(i); };
+  src.start();
+  grid.children[i].classList.add("playing");
+  tick();
+}
+
+let raf = 0;
+function tick() {
+  cancelAnimationFrame(raf);
+  if (!playing.size) return;
+  for (const [i, p] of playing) {
+    const pct = Math.min(100, ((ctx.currentTime - p.start) / p.dur) * 100);
+    grid.children[i].querySelector(".bar").style.width = pct + "%";
+  }
+  raf = requestAnimationFrame(tick);
+}
+
+function info(i) { return Object.assign({}, SOUNDS[i], custom[i] || {}); }
+
+function render() {
+  grid.innerHTML = "";
+  SOUNDS.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pad";
+    b.style.setProperty("--c", s.color);
+    const e = document.createElement("span"); e.className = "emoji";
+    const l = document.createElement("span"); l.className = "label";
+    const bar = document.createElement("span"); bar.className = "bar";
+    e.textContent = info(i).emoji;
+    l.textContent = info(i).label;
+    b.setAttribute("aria-label", info(i).label);
+    b.append(e, l, bar);
+    b.addEventListener("pointerdown", () => b.classList.add("down"));
+    ["pointerup", "pointerleave", "pointercancel"].forEach(t => b.addEventListener(t, () => b.classList.remove("down")));
+    b.addEventListener("click", () => editing ? openEdit(i) : play(i));
+    grid.appendChild(b);
+  });
+}
+
+let current = -1;
+function openEdit(i) {
+  current = i;
+  document.getElementById("f-emoji").value = info(i).emoji;
+  document.getElementById("f-label").value = info(i).label;
+  document.getElementById("f-transcript").textContent = "Zegt: " + SOUNDS[i].zegt;
+  dlg.showModal();
+}
+
+dlg.addEventListener("close", () => {
+  if (current < 0) return;
+  if (dlg.returnValue === "save") {
+    custom[current] = {
+      emoji: document.getElementById("f-emoji").value.trim() || SOUNDS[current].emoji,
+      label: document.getElementById("f-label").value.trim() || SOUNDS[current].label,
+    };
+  } else if (dlg.returnValue === "reset") {
+    delete custom[current];
+  }
+  localStorage.setItem(STORE_KEY, JSON.stringify(custom));
+  current = -1;
+  render();
+});
+
+editBtn.addEventListener("click", () => {
+  editing = !editing;
+  stopAll();
+  editBtn.textContent = editing ? "Klaar" : "Wijzig";
+  editBtn.setAttribute("aria-pressed", String(editing));
+  grid.classList.toggle("editing", editing);
+  hint.hidden = !editing;
+});
+document.getElementById("stop").addEventListener("click", stopAll);
+
+render();
+
+// Alles vooraf laden zodra er voor het eerst getikt wordt (iOS wil eerst een tik).
+document.addEventListener("pointerdown", function warm() {
+  document.removeEventListener("pointerdown", warm);
+  ensureCtx();
+  SOUNDS.forEach((_, i) => load(i).catch(() => {}));
+}, { once: true });
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
